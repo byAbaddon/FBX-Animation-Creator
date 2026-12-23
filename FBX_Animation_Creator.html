@@ -1,0 +1,1181 @@
+
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FBX Animation Viewer</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17191f;color:#e8eaf0;font:15px system-ui,sans-serif}
+header{padding:14px 20px;background:#222630;border-bottom:1px solid #3a404d}
+h1{font-size:19px;margin:0 0 4px}
+header p{margin:0;color:#aeb5c3;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;padding:14px;max-width:1400px;margin:auto}
+
+#view{
+ height:calc(100vh - 115px);
+ min-height:480px;
+ background:linear-gradient(#303846,#171a21);
+ border:1px solid #3a404d;
+ border-radius:10px;
+ overflow:hidden;
+ position:relative
+}
+#view canvas{display:block}
+aside{
+ background:#222630;border:1px solid #3a404d;
+ border-radius:10px;padding:16px;height:fit-content;
+ max-height:calc(100vh - 100px);overflow:auto
+}
+button,.filelabel{
+ background:#394252;color:#fff;border:1px solid #566174;
+ padding:9px 12px;border-radius:7px;cursor:pointer;font:inherit
+}
+button:hover,.filelabel:hover{background:#4a586d}
+button:disabled{opacity:.4;cursor:not-allowed}
+select{
+ width:100%;background:#394252;color:#fff;
+ border:1px solid #566174;padding:9px;border-radius:7px;font:inherit
+}
+input[type=file]{display:none}
+input[type=range]{width:100%}
+label{display:block;color:#b9c1cf;font-size:13px;margin:14px 0 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.row button{flex:1}
+#status{
+ font-size:13px;color:#c5ccd8;line-height:1.5;
+ margin:12px 0;padding:10px;background:#171b22;
+ border-radius:7px;white-space:pre-wrap
+}
+#clips{display:grid;gap:7px;margin-top:8px}
+.clip{display:flex;justify-content:space-between;align-items:center;text-align:left;width:100%}
+.clip.active{background:#176b58;border-color:#32b894}
+.small{font-size:12px;color:#9da7b7;line-height:1.45}
+#hint{
+ position:absolute;bottom:10px;left:12px;
+ color:#c1c8d4;background:#111923bb;
+ padding:6px 9px;border-radius:5px;font-size:12px;
+ pointer-events:none;z-index:2
+}
+#viewTools{
+ position:absolute;top:10px;left:12px;right:12px;
+ display:flex;justify-content:space-between;align-items:center;
+ z-index:3;pointer-events:none
+}
+#viewTools>*{pointer-events:auto}
+#frameToggle{
+ background:#111923cc;padding:7px 10px;
+ border-radius:6px;font-size:12px
+}
+#cellFrame{
+ position:absolute;
+ width:min(80%,calc(100% - 30px));
+ aspect-ratio:1;
+ max-height:calc(100% - 70px);
+ height:auto;
+ top:50%;left:50%;transform:translate(-50%,-50%);
+ border:1px solid #45d69b;
+ pointer-events:none;z-index:1
+}
+#zoomDisplay{
+ background:#111923cc;padding:7px 10px;
+ border-radius:6px;font-size:12px
+}
+#previewWrap{
+ margin-top:10px;padding:9px;background:#171b22;border-radius:7px
+}
+#preview{
+ display:block;max-width:100%;max-height:260px;
+ object-fit:contain;margin:9px auto;background:#252a33
+}
+#download{
+ display:block;text-align:center;text-decoration:none;
+ background:#176b58;color:white;padding:10px;
+ border-radius:7px;margin-top:8px
+}
+#exportPanel{border-top:1px solid #3a404d;margin-top:16px;padding-top:14px}
+#exportPanel label{margin-top:11px}
+#exportStatus{font-size:12px;color:#aeb8c8;line-height:1.45;margin:9px 0}
+.checkline{display:flex;align-items:center;gap:7px;margin:10px 0;color:#c5ccd8;font-size:13px}
+.checkline input{accent-color:#32b894}
+
+@media(max-width:850px){
+ main{grid-template-columns:1fr}
+ #view{height:60vh;min-height:380px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>FBX Animation Viewer</h1>
+<p>Преглед на 3D модели и автоматично генериране на Sprite Sheets</p>
+</header>
+
+<main>
+
+<section id="view">
+
+ <div id="viewTools">
+  <label id="frameToggle" class="checkline">
+   <input type="checkbox" id="showFrame" checked>
+   Рамка на клетката
+  </label>
+  <div id="zoomDisplay">
+   Zoom: <span id="zoomValue">100%</span>
+   <button id="zoomOut" type="button">−</button>
+   <button id="zoomIn" type="button">+</button>
+  </div>
+ </div>
+
+ <div id="cellFrame"></div>
+
+ <div id="hint">
+  Ляв бутон: въртене · Колелце: Zoom · Десен бутон: преместване
+ </div>
+
+</section>
+
+<aside>
+
+<label class="filelabel" for="file">Избери FBX файл</label>
+<input id="file" type="file" accept=".fbx">
+
+<div id="status">
+Избери FBX файл, за да започнем.
+</div>
+
+<div class="row">
+<button id="play" disabled>▶ Пусни</button>
+<button id="stop" disabled>■ Спри</button>
+</div>
+
+<label for="speed">Скорост: <span id="speedval">1.0×</span></label>
+<input id="speed" type="range" min="0.1" max="2" step="0.1" value="1" disabled>
+
+<label>Анимации</label>
+<div id="clips" class="small">Все още няма зареден файл.</div>
+
+<div class="row">
+<button id="front" disabled>Отпред</button>
+<button id="side" disabled>Отстрани</button>
+<button id="back" disabled>Отзад</button>
+</div>
+
+<div id="exportPanel">
+
+<strong>Sprite Sheet Exporter</strong>
+
+<label for="frameCount">Брой кадри</label>
+<select id="frameCount">
+<option>8</option>
+<option>12</option>
+<option selected>16</option>
+<option>24</option>
+<option>32</option>
+<option>48</option>
+<option>64</option>
+</select>
+
+<label for="cellSize">Размер на клетка</label>
+<select id="cellSize">
+<option>128</option>
+<option selected>256</option>
+<option>384</option>
+<option>512</option>
+<option>768</option>
+</select>
+
+<label for="columnCount">Колони</label>
+<select id="columnCount">
+<option value="0" selected>Автоматично</option>
+<option>4</option>
+<option>6</option>
+<option>8</option>
+<option>10</option>
+<option>12</option>
+<option>16</option>
+</select>
+
+<label for="clipStart">Начало: <span id="clipStartValue">0.00</span> s</label>
+<input id="clipStart" type="range" min="0" max="1" step="0.01" value="0" disabled>
+
+<label for="clipEnd">Край: <span id="clipEndValue">0.00</span> s</label>
+<input id="clipEnd" type="range" min="0" max="1" step="0.01" value="1" disabled>
+
+<div class="row">
+<button id="makeSheet" disabled>EXPORT CURRENT VIEW</button>
+</div>
+
+<div class="row">
+<button id="makeAll" disabled>EXPORT ALL DIRECTIONS</button>
+</div>
+
+<div id="exportStatus">Зареди FBX и избери анимация.</div>
+
+<div id="previewWrap" hidden>
+<strong>Преглед</strong>
+<img id="preview" alt="Преглед на Sprite Sheet">
+<div id="sheetInfo" class="small"></div>
+<a id="download" download="spritesheet.png">Изтегли PNG</a>
+</div>
+
+<p class="small">
+Експортът използва собствена камера и автоматичен мащаб.
+Zoom-ът на визуализацията не влияе на PNG файловете.
+</p>
+
+</div>
+</aside>
+</main>
+
+<!-- ZIP библиотека за мултиекспорт -->
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+ }
+}
+</script>
+
+<script type="module">
+
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+// --------------------------------------------------
+// ОСНОВНА СЦЕНА
+// --------------------------------------------------
+
+const host=document.querySelector('#view');
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x252c37);
+
+const camera=new THREE.PerspectiveCamera(
+ 35,host.clientWidth/host.clientHeight,0.1,1000
+);
+
+camera.position.set(3,2.2,5);
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:true,
+ preserveDrawingBuffer:true
+});
+
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(host.clientWidth,host.clientHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+host.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x596070,2));
+
+const key=new THREE.DirectionalLight(0xffffff,2.2);
+key.position.set(4,8,5);
+scene.add(key);
+
+const fill=new THREE.DirectionalLight(0x9ab8ff,0.8);
+fill.position.set(-5,3,-4);
+scene.add(fill);
+
+const grid=new THREE.GridHelper(10,20,0x687386,0x414957);
+scene.add(grid);
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,1,0);
+controls.enableDamping=true;
+
+const clock=new THREE.Clock();
+
+let mixer=null;
+let actions=[];
+let active=null;
+let model=null;
+let loadedClips=[];
+let selectedIndex=0;
+let modelCameraDistance=7;
+let initialZoomDistance=7;
+let exportReferenceSize = 1; //fix
+
+const status=document.querySelector('#status');
+const clips=document.querySelector('#clips');
+
+const play=document.querySelector('#play');
+const stop=document.querySelector('#stop');
+const speed=document.querySelector('#speed');
+
+const makeSheet=document.querySelector('#makeSheet');
+const makeAll=document.querySelector('#makeAll');
+
+function report(s){
+ status.textContent=s;
+}
+
+// --------------------------------------------------
+// ROOT MOTION
+// --------------------------------------------------
+
+function findMotionAnchor(root){
+ let anchor=null;
+
+ root.traverse(object=>{
+  if(!anchor && object.isBone && /hips|pelvis/i.test(object.name)){
+   anchor=object;
+  }
+ });
+
+ return anchor || root;
+}
+
+// --------------------------------------------------
+// МОДЕЛ
+// --------------------------------------------------
+
+function frameModel(obj){
+
+ const box=new THREE.Box3().setFromObject(obj);
+ const size=box.getSize(new THREE.Vector3());
+ const center=box.getCenter(new THREE.Vector3());
+
+ obj.position.x-=center.x;
+ obj.position.z-=center.z;
+ obj.position.y-=box.min.y;
+
+ //const maxDim=Math.max(size.x,size.y,size.z);
+ //const dist=maxDim*2.7;
+
+const maxDim=Math.max(size.x,size.y,size.z);
+
+// Един и същ референтен мащаб за всички анимации
+exportReferenceSize = maxDim * 1.12;
+const dist=maxDim*2.7;
+
+
+ modelCameraDistance=new THREE.Vector3(
+  dist*.65,maxDim*.75,dist
+ ).length();
+
+ initialZoomDistance=modelCameraDistance;
+
+ camera.position.set(dist*.65,maxDim*.75,dist);
+ camera.near=Math.max(.01,maxDim/1000);
+ camera.far=maxDim*100;
+ camera.updateProjectionMatrix();
+
+ controls.target.set(0,size.y*.48,0);
+ controls.update();
+
+ updateZoomDisplay();
+}
+
+// --------------------------------------------------
+// ZOOM ИНДИКАТОР
+// --------------------------------------------------
+
+function updateZoomDisplay(){
+
+ if(!model)return;
+
+ const distance=camera.position.distanceTo(controls.target);
+
+ const percent=Math.round(
+  initialZoomDistance/distance*100
+ );
+
+ document.querySelector('#zoomValue').textContent=percent+'%';
+}
+
+document.querySelector('#zoomIn').onclick=()=>{
+ const offset=camera.position.clone().sub(controls.target);
+ offset.multiplyScalar(.85);
+ camera.position.copy(controls.target).add(offset);
+ controls.update();
+ updateZoomDisplay();
+};
+
+document.querySelector('#zoomOut').onclick=()=>{
+ const offset=camera.position.clone().sub(controls.target);
+ offset.multiplyScalar(1.18);
+ camera.position.copy(controls.target).add(offset);
+ controls.update();
+ updateZoomDisplay();
+};
+
+document.querySelector('#showFrame').addEventListener('change',e=>{
+ document.querySelector('#cellFrame').style.display=
+  e.target.checked?'block':'none';
+});
+
+document.querySelector('#cellFrame').style.display='block';
+
+// --------------------------------------------------
+// АНИМАЦИИ
+// --------------------------------------------------
+
+function playAction(a,idx){
+
+ if(active)active.fadeOut(.18);
+
+ active=a;
+ selectedIndex=idx;
+
+ active.reset().fadeIn(.18).play();
+ active.setEffectiveTimeScale(Number(speed.value));
+
+ [...clips.children].forEach((el,i)=>{
+  el.classList.toggle('active',i===idx);
+ });
+
+ updateExportRange();
+}
+
+document.querySelector('#file').addEventListener('change',async e=>{
+
+ const file=e.target.files[0];
+ if(!file)return;
+
+ report('Зареждане на '+file.name+' …');
+ clips.textContent='Зареждане…';
+
+ if(model){
+  scene.remove(model);
+  model=null;
+ }
+
+ mixer=null;
+ actions=[];
+ active=null;
+ loadedClips=[];
+ selectedIndex=0;
+
+ makeSheet.disabled=true;
+ makeAll.disabled=true;
+ play.disabled=true;
+ stop.disabled=true;
+ speed.disabled=true;
+
+ try{
+
+  const url=URL.createObjectURL(file);
+  const loader=new FBXLoader();
+
+  const obj=await loader.loadAsync(url);
+  URL.revokeObjectURL(url);
+
+  model=obj;
+  scene.add(obj);
+  frameModel(obj);
+
+  const names=obj.animations||[];
+  loadedClips=names;
+
+  clips.innerHTML='';
+
+  if(names.length){
+
+   mixer=new THREE.AnimationMixer(obj);
+
+   actions=names.map(clip=>mixer.clipAction(clip));
+
+   names.forEach((clip,i)=>{
+
+    const b=document.createElement('button');
+    b.className='clip';
+
+    b.innerHTML=
+     '<span>'+clip.name+'</span>'+
+     '<span>'+clip.duration.toFixed(2)+' s</span>';
+
+    b.addEventListener('click',()=>playAction(actions[i],i));
+
+    clips.appendChild(b);
+   });
+
+   makeSheet.disabled=false;
+   makeAll.disabled=false;
+
+   document.querySelector('#clipStart').disabled=false;
+   document.querySelector('#clipEnd').disabled=false;
+
+   play.disabled=false;
+   stop.disabled=false;
+   speed.disabled=false;
+
+   playAction(actions[0],0);
+
+   report(
+    'Файл: '+file.name+
+    '\nModel Ready'+
+    '\nБрой анимации: '+names.length
+   );
+
+  }else{
+
+   clips.textContent='Не са открити анимационни клипове.';
+
+   report(
+    'Файл: '+file.name+
+    '\nМоделът е зареден успешно.'+
+    '\nБрой анимации: 0'
+   );
+  }
+
+  ['front','side','back'].forEach(id=>{
+   document.getElementById(id).disabled=false;
+  });
+
+ }catch(err){
+
+  console.error(err);
+  report('Грешка при зареждане:\n'+(err.stack||err.message));
+  clips.textContent='Неуспешно зареждане.';
+ }
+});
+
+play.addEventListener('click',()=>{
+ if(active){
+  active.paused=false;
+  active.play();
+ }
+});
+
+stop.addEventListener('click',()=>{
+ if(active)active.paused=true;
+});
+
+speed.addEventListener('input',()=>{
+ document.querySelector('#speedval').textContent=
+  Number(speed.value).toFixed(1)+'×';
+
+ if(active)active.setEffectiveTimeScale(Number(speed.value));
+});
+
+// --------------------------------------------------
+// ПОСОКИ ЗА ВИЗУАЛИЗАЦИЯ
+// --------------------------------------------------
+
+function setViewDirection(x,z){
+
+ const distance=camera.position.distanceTo(controls.target)||modelCameraDistance;
+
+ camera.position.set(
+  controls.target.x+x*distance,
+  controls.target.y,
+  controls.target.z+z*distance
+ );
+
+ camera.lookAt(controls.target);
+ controls.update();
+ updateZoomDisplay();
+}
+
+document.querySelector('#front').onclick=()=>setViewDirection(0,1);
+document.querySelector('#side').onclick=()=>setViewDirection(1,0);
+document.querySelector('#back').onclick=()=>setViewDirection(0,-1);
+
+// Следи за Zoom и при използване на колелото.
+controls.addEventListener('change',updateZoomDisplay);
+
+// --------------------------------------------------
+// ВРЕМЕ НА АНИМАЦИЯТА
+// --------------------------------------------------
+
+function updateExportRange(){
+
+ const clip=loadedClips[selectedIndex];
+ if(!clip)return;
+
+ const duration=Math.max(.01,clip.duration);
+
+ const a=document.querySelector('#clipStart');
+ const b=document.querySelector('#clipEnd');
+
+ a.max=duration;
+ b.max=duration;
+
+ a.value=0;
+ b.value=duration;
+
+ document.querySelector('#clipStartValue').textContent='0.00';
+ document.querySelector('#clipEndValue').textContent=
+  duration.toFixed(2);
+
+ document.querySelector('#previewWrap').hidden=true;
+ document.querySelector('#exportStatus').textContent=
+  'Избрана анимация: '+(clip.name||'');
+}
+
+document.querySelector('#clipStart').addEventListener('input',e=>{
+ document.querySelector('#clipStartValue').textContent=
+  Number(e.target.value).toFixed(2);
+});
+
+document.querySelector('#clipEnd').addEventListener('input',e=>{
+ document.querySelector('#clipEndValue').textContent=
+  Number(e.target.value).toFixed(2);
+});
+
+// --------------------------------------------------
+// ПОМОЩНИ ФУНКЦИИ ЗА ЕКСПОРТ
+// --------------------------------------------------
+
+function getExportSettings(){
+
+ const index=selectedIndex;
+ const clip=loadedClips[index];
+
+ if(!clip||!actions[index]||!mixer)return null;
+
+ const frameCount=Number(document.querySelector('#frameCount').value);
+ const cell=Number(document.querySelector('#cellSize').value);
+ const colsValue=Number(document.querySelector('#columnCount').value);
+
+ const cols=colsValue||Math.ceil(Math.sqrt(frameCount));
+ const rows=Math.ceil(frameCount/cols);
+
+ const start=Math.max(
+  0,Math.min(Number(document.querySelector('#clipStart').value),clip.duration)
+ );
+
+ let end=Math.max(
+  0,Math.min(Number(document.querySelector('#clipEnd').value),clip.duration)
+ );
+
+ if(end<=start)end=clip.duration;
+
+ return {
+  index,clip,action:actions[index],
+  frameCount,cell,cols,rows,start,end
+ };
+}
+
+function getSafeName(name){
+ return (name||'animation').replace(/[^a-z0-9_-]+/gi,'_');
+}
+
+function getDirections(){
+
+ return [
+  {name:'Down',x:0,z:1},
+  {name:'Up',x:0,z:-1},
+  {name:'Left',x:-1,z:0},
+  {name:'Right',x:1,z:0}
+ ];
+}
+
+function getCurrentDirection(){
+
+ const direction=camera.position.clone().sub(controls.target);
+ direction.y=0;
+ direction.normalize();
+
+ const directions=getDirections();
+
+ let best=directions[0];
+ let bestDot=-Infinity;
+
+ for(const d of directions){
+
+  const dot=direction.x*d.x+direction.z*d.z;
+
+  if(dot>bestDot){
+   bestDot=dot;
+   best=d;
+  }
+ }
+
+ return best;
+}
+
+// --------------------------------------------------
+// ROOT MOTION КОМПЕНСАЦИЯ
+// --------------------------------------------------
+
+function setAnimationTime(settings,t,basePosition,motionAnchor,startPosition){
+
+ model.position.copy(basePosition);
+ mixer.setTime(t);
+ model.updateMatrixWorld(true);
+
+ const currentPosition=new THREE.Vector3();
+ motionAnchor.getWorldPosition(currentPosition);
+
+ model.position.x+=startPosition.x-currentPosition.x;
+ model.position.z+=startPosition.z-currentPosition.z;
+
+ model.updateMatrixWorld(true);
+}
+
+// --------------------------------------------------
+// АВТОМАТИЧНО ИЗЧИСЛЯВАНЕ НА МАЩАБА
+// --------------------------------------------------
+
+async function calculateExportBounds(settings,basePosition,motionAnchor,startPosition){
+
+ const bounds=new THREE.Box3();
+ bounds.makeEmpty();
+
+ for(let i=0;i<settings.frameCount;i++){
+
+  const t=settings.start+
+   (settings.end-settings.start)*(i/settings.frameCount);
+
+  setAnimationTime(
+   settings,t,basePosition,motionAnchor,startPosition
+  );
+
+  const frameBounds=new THREE.Box3().setFromObject(model);
+
+  bounds.union(frameBounds);
+
+  document.querySelector('#exportStatus').textContent=
+   'Изчисляване на мащаба: '+(i+1)+' / '+settings.frameCount;
+
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+
+ if(bounds.isEmpty())throw new Error('Не могат да бъдат определени размерите на модела.');
+
+ const size=bounds.getSize(new THREE.Vector3());
+
+ const center=bounds.getCenter(new THREE.Vector3());
+
+ const sphere=new THREE.Sphere();
+ bounds.getBoundingSphere(sphere);
+
+ // Общ мащаб за всички посоки.
+ // Малък резерв, за да не излиза моделът извън клетката.
+ //const viewSize=Math.max(size.x,size.y,size.z)*1.12;
+ const viewSize=exportReferenceSize;
+ 
+ return {
+  bounds,size,center,sphere,viewSize,
+  floorY:bounds.min.y
+ };
+}
+
+// --------------------------------------------------
+// КАМЕРА ЗА ЕКСПОРТ
+// --------------------------------------------------
+
+function createExportCamera(cell,bounds,direction){
+
+ const s=bounds.viewSize;
+
+ const camera=new THREE.OrthographicCamera(
+  -s/2,s/2,s/2,-s/2,0.001,s*20
+ );
+
+ const target=new THREE.Vector3(
+  0,
+  bounds.floorY+s/2,
+  0
+ );
+
+ camera.position.set(
+  target.x+direction.x*s*2,
+  target.y,
+  target.z+direction.z*s*2
+ );
+
+ camera.up.set(0,1,0);
+ camera.lookAt(target);
+ camera.updateProjectionMatrix();
+
+ return camera;
+}
+
+// --------------------------------------------------
+// ГЕНЕРИРАНЕ НА ЕДИН СПРАЙТШИТ
+// --------------------------------------------------
+
+async function renderSpriteSheet(settings,direction,bounds,basePosition,motionAnchor,startPosition){
+
+ const sheet=document.createElement('canvas');
+
+ sheet.width=settings.cols*settings.cell;
+ sheet.height=settings.rows*settings.cell;
+
+ const ctx=sheet.getContext('2d');
+
+ const exportRenderer=new THREE.WebGLRenderer({
+  antialias:true,
+  alpha:true,
+  preserveDrawingBuffer:true
+ });
+
+ exportRenderer.setPixelRatio(1);
+ exportRenderer.setSize(settings.cell,settings.cell,false);
+ exportRenderer.outputColorSpace=THREE.SRGBColorSpace;
+ exportRenderer.setClearColor(0x000000,0);
+
+ const exportCamera=createExportCamera(
+  settings.cell,bounds,direction
+ );
+
+ const oldBackground=scene.background;
+ const oldGridVisible=grid.visible;
+
+ try{
+
+  scene.background=null;
+  grid.visible=false;
+
+  for(let i=0;i<settings.frameCount;i++){
+
+   const t=settings.start+
+    (settings.end-settings.start)*(i/settings.frameCount);
+
+   setAnimationTime(
+    settings,t,basePosition,motionAnchor,startPosition
+   );
+
+   exportRenderer.render(scene,exportCamera);
+
+   const x=(i%settings.cols)*settings.cell;
+   const y=Math.floor(i/settings.cols)*settings.cell;
+
+   ctx.drawImage(
+    exportRenderer.domElement,
+    x,y,settings.cell,settings.cell
+   );
+
+   document.querySelector('#exportStatus').textContent=
+    direction.name+': кадър '+(i+1)+' / '+settings.frameCount;
+
+   // Отстъпваме управление на браузъра след всеки кадър.
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+
+  const blob=await new Promise(resolve=>{
+   sheet.toBlob(resolve,'image/png');
+  });
+
+  if(!blob)throw new Error('Неуспешно създаване на PNG.');
+
+  return blob;
+
+ }finally{
+
+  // Освобождаваме големия canvas веднага след създаването на PNG Blob.
+  sheet.width=1;
+  sheet.height=1;
+
+  // Освобождаваме WebGL ресурсите след всяка посока.
+  exportRenderer.dispose();
+  try{exportRenderer.forceContextLoss();}catch(e){}
+
+  scene.background=oldBackground;
+  grid.visible=oldGridVisible;
+ }
+}
+
+// --------------------------------------------------
+// ЗАПАЗВАНЕ НА ПРЕГЛЕДА
+// --------------------------------------------------
+
+let lastExportUrl=null;
+
+function showPreview(blob,filename,settings){
+
+ const url=URL.createObjectURL(blob);
+
+ if(lastExportUrl)URL.revokeObjectURL(lastExportUrl);
+ lastExportUrl=url;
+
+ const link=document.querySelector('#download');
+
+ link.href=url;
+ link.download=filename;
+
+ document.querySelector('#preview').src=url;
+
+ document.querySelector('#sheetInfo').textContent=
+  settings.cols*settings.cell+' × '+
+  settings.rows*settings.cell+' px · '+
+  settings.frameCount+' кадъра · '+
+  settings.cols+' колони · PNG с прозрачност';
+
+ document.querySelector('#previewWrap').hidden=false;
+}
+
+// --------------------------------------------------
+// ОБЩА ПОДГОТОВКА ЗА ЕКСПОРТ
+// --------------------------------------------------
+
+async function prepareExport(settings){
+
+ const action=settings.action;
+
+ const oldBackground=scene.background;
+ const oldGridVisible=grid.visible;
+
+ const oldPaused=action.paused;
+ const oldTimeScale=Number(speed.value);
+
+ const oldMixerTime=mixer.time;
+ const oldActive=active;
+ const oldActiveTime=oldActive?oldActive.time:0;
+
+ const oldModelPosition=model.position.clone();
+
+ action.reset();
+ action.enabled=true;
+ action.setEffectiveTimeScale(1);
+ action.play();
+
+ const motionAnchor=findMotionAnchor(model);
+ const basePosition=model.position.clone();
+
+ mixer.setTime(settings.start);
+ model.updateMatrixWorld(true);
+
+ const startPosition=new THREE.Vector3();
+ motionAnchor.getWorldPosition(startPosition);
+
+ try{
+
+  const bounds=await calculateExportBounds(
+   settings,basePosition,motionAnchor,startPosition
+  );
+
+  return {
+   bounds,basePosition,motionAnchor,startPosition,
+   oldBackground,oldGridVisible,
+   oldPaused,oldTimeScale,oldMixerTime,
+   oldActive,oldActiveTime,oldModelPosition
+  };
+
+ }catch(err){
+
+  restoreAfterExport({
+   oldBackground,oldGridVisible,oldPaused,
+   oldTimeScale,oldMixerTime,oldActive,
+   oldActiveTime,oldModelPosition
+  });
+
+  throw err;
+ }
+}
+
+// --------------------------------------------------
+// ВЪЗСТАНОВЯВАНЕ СЛЕД ЕКСПОРТ
+// --------------------------------------------------
+
+function restoreAfterExport(state){
+
+ scene.background=state.oldBackground;
+ grid.visible=state.oldGridVisible;
+
+ if(model){
+  model.position.copy(state.oldModelPosition);
+  model.updateMatrixWorld(true);
+ }
+
+ if(state.oldActive){
+
+  mixer.setTime(state.oldMixerTime);
+
+  active=state.oldActive;
+  active.enabled=true;
+  active.play();
+
+  active.time=state.oldActiveTime;
+  active.setEffectiveTimeScale(state.oldTimeScale);
+
+  if(state.oldPaused)active.paused=true;
+
+ }else{
+  active=null;
+ }
+}
+
+// --------------------------------------------------
+// EXPORT CURRENT VIEW
+// --------------------------------------------------
+
+makeSheet.addEventListener('click',async()=>{
+
+ const settings=getExportSettings();
+ if(!settings)return;
+
+ makeSheet.disabled=true;
+ makeAll.disabled=true;
+
+ const exportStatus=document.querySelector('#exportStatus');
+
+ let state=null;
+
+ try{
+
+  exportStatus.textContent='Подготовка на експорта…';
+
+  state=await prepareExport(settings);
+
+  const direction=getCurrentDirection();
+
+  const blob=await renderSpriteSheet(
+   settings,direction,state.bounds,
+   state.basePosition,state.motionAnchor,state.startPosition
+  );
+
+  const filename=getSafeName(settings.clip.name||'animation')+
+   direction.name+'.png';
+
+  showPreview(blob,filename,settings);
+
+  exportStatus.textContent='Готово. PNG е създаден.';
+
+ }catch(err){
+
+  console.error(err);
+  exportStatus.textContent='Грешка при експорт: '+err.message;
+
+ }finally{
+
+  if(state)restoreAfterExport(state);
+
+  makeSheet.disabled=false;
+  makeAll.disabled=false;
+ }
+});
+
+// --------------------------------------------------
+// EXPORT ALL DIRECTIONS
+// --------------------------------------------------
+
+makeAll.addEventListener('click',async()=>{
+
+ const settings=getExportSettings();
+ if(!settings)return;
+
+ if(typeof JSZip==='undefined'){
+  document.querySelector('#exportStatus').textContent=
+   'ZIP библиотеката не е заредена. Провери интернет връзката.';
+  return;
+ }
+
+ makeSheet.disabled=true;
+ makeAll.disabled=true;
+
+ const exportStatus=document.querySelector('#exportStatus');
+
+ let state=null;
+
+ try{
+
+  exportStatus.textContent='Подготовка на автоматичния мултиекспорт…';
+
+  state=await prepareExport(settings);
+
+  const zip=new JSZip();
+
+  const folderName=getSafeName(settings.clip.name||'animation');
+  const folder=zip.folder(folderName);
+
+  const directions=getDirections();
+
+  for(const direction of directions){
+
+   const blob=await renderSpriteSheet(
+    settings,direction,state.bounds,
+    state.basePosition,state.motionAnchor,state.startPosition
+   );
+
+   folder.file(
+    folderName+direction.name+'.png',
+    blob
+   );
+  }
+
+  exportStatus.textContent='Създаване на ZIP архив…';
+
+  const zipBlob=await zip.generateAsync({
+   type:'blob',
+   // PNG вече е компресиран: не го компресираме повторно.
+   compression:'STORE',
+   streamFiles:true
+  },metadata=>{
+   const percent=Math.round(metadata.percent||0);
+   exportStatus.textContent='Създаване на ZIP архив: '+percent+'%';
+  });
+
+  const url=URL.createObjectURL(zipBlob);
+
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=folderName+'.zip';
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+
+  exportStatus.textContent=
+   'Готово. Създадени са четирите посоки в папка '+
+   folderName+'/';
+
+ }catch(err){
+
+  console.error(err);
+  exportStatus.textContent='Грешка при мултиекспорт: '+err.message;
+
+ }finally{
+
+  if(state)restoreAfterExport(state);
+
+  makeSheet.disabled=false;
+  makeAll.disabled=false;
+ }
+});
+
+// --------------------------------------------------
+// РАЗМЕР НА ПРОЗОРЕЦА
+// --------------------------------------------------
+
+function resize(){
+
+ const w=host.clientWidth;
+ const h=host.clientHeight;
+
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(w,h);
+}
+
+new ResizeObserver(resize).observe(host);
+
+// --------------------------------------------------
+// ОСНОВЕН ЦИКЪЛ
+// --------------------------------------------------
+
+function animate(){
+
+ requestAnimationFrame(animate);
+
+ const dt=clock.getDelta();
+
+ if(mixer)mixer.update(dt);
+
+ controls.update();
+
+ renderer.render(scene,camera);
+
+ updateZoomDisplay();
+}
+
+animate();
+
+</script>
+</body>
+</html>
