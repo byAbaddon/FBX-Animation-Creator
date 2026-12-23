@@ -1,3 +1,3 @@
 # FBX-Animation-Creator
-Description: Standalone browser-based FBX Animation and Sprite Sheet Creator.
-type: Single-file Web Application
+Description: Standalone browser-based FBX Animation and Sprite Sheet Creator. <br>
+Type: Single-file Web Application.
